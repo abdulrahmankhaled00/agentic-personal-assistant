@@ -1,4 +1,4 @@
-import { ChatOpenAI } from "@langchain/openai";
+import { ChatOpenRouter } from "@langchain/openrouter";
 import { createAgent } from "langchain";
 import { MemorySaver } from "@langchain/langgraph-checkpoint";
 import { searchKnowledgeBase } from "./tools.js";
@@ -8,9 +8,10 @@ const checkpointer = new MemorySaver();
 
 export async function runAgent({ sessionId = "default", message }) {
   try {
-    const model = new ChatOpenAI({
-      model: "gpt-4o",
+    const model = new ChatOpenRouter({
+      model: "auto",
       temperature: 0,
+      maxTokens: 1024,
     });
 
     const agent = createAgent({
@@ -29,7 +30,7 @@ export async function runAgent({ sessionId = "default", message }) {
       {
         messages: [{ role: "user", content: message }],
       },
-      {
+      {        
         configurable: {
           thread_id: sessionId, // This maintains conversation history per session
         },
