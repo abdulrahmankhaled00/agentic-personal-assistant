@@ -1,8 +1,7 @@
 import { PDFLoader } from "@langchain/community/document_loaders/fs/pdf";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
-import { PineconeStore } from "@langchain/pinecone";
-import { PineconeEmbeddings } from "@langchain/pinecone";
-import { Pinecone } from "@pinecone-database/pinecone";
+import { PGVectorStore } from "@langchain/community/vectorstores/pgvector";
+import { HuggingFaceTransformersEmbeddings } from "@langchain/community/embeddings/huggingface_transformers";
 
 export const ingestData = async (filePath) => {
   const loader = new PDFLoader(filePath);
@@ -11,12 +10,17 @@ export const ingestData = async (filePath) => {
   const splitter = new RecursiveCharacterTextSplitter({ chunkSize: 1000, chunkOverlap: 200 });
   const chunks = await splitter.splitDocuments(docs);
 
-  const pc = new Pinecone({ apiKey: process.env.PINECONE_API_KEY });
-  const index = pc.Index(process.env.PINECONE_INDEX);
+  const embeddings = new HuggingFaceTransformersEmbeddings({ model: "Xenova/all-MiniLM-L6-v2" });
 
-  const embeddings = new PineconeEmbeddings({ model: "llama-text-embed-v2" });
-  const store = await PineconeStore.fromExistingIndex(embeddings, {
-    pineconeIndex: index,
+  const store = await PGVectorStore.initialize(embeddings, {
+    postgresConnectionOptions: { connectionString: process.env.DATABASE_URL },
+    tableName: "documents",
+    columns: {
+      idColumnName: "id",
+      vectorColumnName: "vector",
+      contentColumnName: "content",
+      metadataColumnName: "metadata",
+    },
   });
 
   const BATCH_SIZE = 96;
@@ -24,5 +28,7 @@ export const ingestData = async (filePath) => {
     const batch = chunks.slice(i, i + BATCH_SIZE);
     await store.addDocuments(batch);
   }
+
+  await store.end();
   console.log("✅ Ingestion Complete!");
 };

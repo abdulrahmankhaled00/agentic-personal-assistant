@@ -1,34 +1,33 @@
 import { tool } from "langchain";
 import { z } from "zod";
-import { PineconeStore } from "@langchain/pinecone";
-import { PineconeEmbeddings } from "@langchain/pinecone";
-import { Pinecone as PineconeClient } from "@pinecone-database/pinecone";
+import { PGVectorStore } from "@langchain/community/vectorstores/pgvector";
+import { HuggingFaceTransformersEmbeddings } from "@langchain/community/embeddings/huggingface_transformers";
 
 let vectorStore;
 
 const getVectorStore = async () => {
   if (vectorStore) return vectorStore;
 
-  const apiKey = process.env.PINECONE_API_KEY;
-  const indexName = process.env.PINECONE_INDEX;
+  const connectionString = process.env.DATABASE_URL;
 
-  if (!apiKey) {
-    throw new Error("Missing PINECONE_API_KEY");
+  if (!connectionString) {
+    throw new Error("Missing DATABASE_URL");
   }
-  if (!indexName) {
-    throw new Error("Missing PINECONE_INDEX");
-  }
-
-  const pc = new PineconeClient({ apiKey });
-  const index = pc.Index(indexName);
 
   // This MUST match the embedding model used during ingestion
-  const embeddings = new PineconeEmbeddings({
-    model: "llama-text-embed-v2",
+  const embeddings = new HuggingFaceTransformersEmbeddings({
+    model: "Xenova/all-MiniLM-L6-v2",
   });
 
-  vectorStore = await PineconeStore.fromExistingIndex(embeddings, {
-    pineconeIndex: index,
+  vectorStore = await PGVectorStore.initialize(embeddings, {
+    postgresConnectionOptions: { connectionString },
+    tableName: "documents",
+    columns: {
+      idColumnName: "id",
+      vectorColumnName: "vector",
+      contentColumnName: "content",
+      metadataColumnName: "metadata",
+    },
   });
 
   return vectorStore;
@@ -36,7 +35,7 @@ const getVectorStore = async () => {
 
 export const searchKnowledgeBase = tool(
   async ({ query }) => {
-    console.log(`🔍 Agent is searching Pinecone for: "${query}"`);
+    console.log(`🔍 Agent is searching Postgres/pgvector for: "${query}"`);
 
     const store = await getVectorStore();
 

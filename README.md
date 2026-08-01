@@ -15,8 +15,8 @@ A full-stack agentic RAG (Retrieval-Augmented Generation) application that allow
 ### Backend (Node.js/Express)
 - **Server**: Express.js API server with CORS and file upload support
 - **Agent**: LangChain ReAct agent with OpenAI GPT-4o
-- **Vector Database**: Pinecone for document storage and similarity search
-- **Embeddings**: Pinecone-hosted `llama-text-embed-v2` model
+- **Vector Database**: PostgreSQL + `pgvector` (via Docker) for document storage and similarity search
+- **Embeddings**: Local `Xenova/all-MiniLM-L6-v2` model (runs in-process, no external API key)
 - **Observability**: LangSmith for tracing and monitoring
 
 ### Frontend (React/Vite)
@@ -29,8 +29,8 @@ A full-stack agentic RAG (Retrieval-Augmented Generation) application that allow
 
 - Node.js (v18 or higher)
 - npm or yarn
-- Pinecone account with index created
-- OpenAI API key
+- Docker (for running Postgres + pgvector locally)
+- OpenRouter API key
 - LangSmith account (optional, for observability)
 
 ## 🛠️ Setup
@@ -46,20 +46,25 @@ A full-stack agentic RAG (Retrieval-Augmented Generation) application that allow
    npm run install:all
    ```
 
-3. **Environment Configuration**
+3. **Start Postgres + pgvector**
    ```bash
-   cp .env.example .env
+   docker compose up -d
+   ```
+   This starts a `pgvector/pgvector:pg16` container on port 5432 with a persistent volume, so ingested data survives restarts.
+
+4. **Environment Configuration**
+   ```bash
+   cp server/.env.example server/.env
    ```
 
-   Edit `.env` with your API keys:
+   Edit `server/.env` with your settings:
    ```env
    # LLM
-   OPENAI_API_KEY=your_openai_api_key
-   
-   # Vector DB (Pinecone)
-   PINECONE_API_KEY=your_pinecone_api_key
-   PINECONE_INDEX=your_pinecone_index_name
-   
+   OPENROUTER_API_KEY=your_openrouter_api_key
+
+   # Vector DB (Postgres + pgvector, run via `docker compose up -d`)
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5433/agentic_rag
+
    # LangSmith tracing
    LANGSMITH_TRACING=true
    LANGSMITH_ENDPOINT=https://api.smith.langchain.com
@@ -100,7 +105,7 @@ agentic-personal-assistant/
 │   │   ├── App.css        # ChatGPT-like styling
 │   │   └── main.jsx       # React entry point
 │   └── package.json       # Client dependencies
-├── .env.example           # Environment variables template
+├── docker-compose.yml      # Postgres + pgvector container
 ├── package.json           # Root package with scripts
 └── README.md              # This file
 ```
@@ -111,14 +116,14 @@ agentic-personal-assistant/
 1. User uploads PDF via frontend
 2. Server receives file and extracts text using PDFLoader
 3. Text is split into chunks (1000 chars with 200 overlap)
-4. Chunks are converted to embeddings using Pinecone's model
-5. Embeddings are stored in Pinecone vector database
+4. Chunks are converted to embeddings using a local model
+5. Embeddings are stored in the Postgres `documents` table (pgvector column)
 
 ### Chat Flow
 1. User sends a message
 2. Agent receives message with conversation history
 3. Agent decides whether to search the knowledge base
-4. If needed, searches Pinecone for relevant document chunks
+4. If needed, searches Postgres/pgvector for relevant document chunks
 5. Agent uses retrieved context to generate response
 6. Response is sent back to user and added to conversation history
 
@@ -130,14 +135,14 @@ agentic-personal-assistant/
 - Tool calling for knowledge base search
 
 ### Search Tool (`server/tools.js`)
-- Pinecone vector store integration
+- Postgres/pgvector store integration
 - Similarity search with top-k results
 - Lazy initialization for environment variables
 
 ### Ingestion Pipeline (`server/ingest.js`)
 - PDF text extraction and chunking
-- Batch processing (96 chunks per API call)
-- Pinecone upsert operations
+- Batch processing (96 chunks per DB call)
+- Postgres/pgvector upsert operations
 
 ### Frontend (`client/src/App.jsx`)
 - React state management for chat and upload
@@ -156,9 +161,9 @@ agentic-personal-assistant/
    - Verify `.env` file exists in server directory
    - Check all required API keys are set
 
-3. **Pinecone API Errors**
-   - Verify Pinecone index exists
-   - Check API key permissions
+3. **Postgres Connection Errors**
+   - Ensure the Docker container is running: `docker compose ps`
+   - Verify `DATABASE_URL` matches the container's user/password/db/port
    - Ensure embedding model matches ingestion/retrieval
 
 4. **Dependency Installation Errors**
@@ -169,8 +174,8 @@ agentic-personal-assistant/
 
 - **Backend**: Node.js, Express.js, Multer
 - **Frontend**: React, Vite
-- **AI/ML**: LangChain, OpenAI GPT-4o
-- **Vector DB**: Pinecone
+- **AI/ML**: LangChain, OpenRouter
+- **Vector DB**: PostgreSQL + pgvector (Docker)
 - **Observability**: LangSmith
 - **Development**: Concurrently, ESLint
 
